@@ -246,10 +246,10 @@ theme case when they run one at a time, apart from the pairing request limit abo
   resizes `desktop-light` to check 44 px targets and no sideways scroll on Pairing, Marketplace, Accounts and Apps.
   The phone More sheet's taps run in `phone-dark` and `pixel-dark`; a tap on its backdrop is checked in `pixel-dark`
   only, because WebKit's touch emulation sends no click for it. `overview-spend.spec.mjs` (HUB-10, HUB-11) runs through
-  `functionalProject`. `resilience.spec.mjs` covers the second pass's (#280) cases: keyboard-only use, short screens
-  (1280×600, 1024×500, 667×375), 200% text at 1280 px, 1280 px at 200% zoom (640 CSS px) and 2560 px wide, in both
-  desktop projects; rotation mid-flow with the More sheet open and an unsaved Settings edit, in `phone-dark` and
-  `pixel-dark`. The `intercepted` project (Chromium, 1440×900, light)
+  `functionalProject`. The second pass (#280) added these cases. `layout.spec.mjs` covers keyboard-only use, short screens
+  (1280×600, 1024×500, 667×375), 200% text at 1280 px, 1280 px at 200% zoom (640 CSS px) and 2560 px wide, in
+  `desktop-light`. The phone backdrop test in `navigation.spec.mjs` turns the phone to landscape and back with the
+  More sheet open and an unsaved Settings edit, in `phone-dark` and `pixel-dark`. The `intercepted` project (Chromium, 1440×900, light)
   runs the specs in `intercepted/` and uses no instance.
 - **Serial.** `workers: 1`: the journeys share one instance.
 - **CI.** The `ui` job in `.github/workflows/ci.yml` checks out the pinned daemon, installs the locked Python and npm
