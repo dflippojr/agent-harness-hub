@@ -41,11 +41,12 @@ export async function expectNoHorizontalOverflow(page) {
 
 export const isPhone = (testInfo) => testInfo.project.name.startsWith("phone") || testInfo.project.name.startsWith("pixel");
 export const scheme = (testInfo) => testInfo.project.use.colorScheme;
-// Functional journeys repeat the same server round trips against one shared instance, so they run in one project per
-// engine and viewport: desktop-light (Chromium) and phone-dark (WebKit). navigation.spec.mjs covers every scheme.
-const FUNCTIONAL_PROJECTS = ["desktop-light", "phone-dark"];
+// Functional journeys run on desktop (Chromium) and phone (WebKit iPhone SE), each in light and dark (#280: the main
+// journeys end to end on phone and desktop, light and dark). pixel-dark keeps to navigation and touch: its Chromium
+// engine is the desktop projects' and its viewport is a phone's, so it would add round trips, not coverage.
+const FUNCTIONAL_PROJECTS = ["desktop-light", "desktop-dark", "phone-light", "phone-dark"];
 export const functionalProject = (testInfo) => test.skip(!FUNCTIONAL_PROJECTS.includes(testInfo.project.name),
-  "a functional journey: desktop-light (Chromium) and phone-dark (WebKit) cover the engine and viewport; navigation.spec.mjs covers every scheme");
+  "a functional journey: desktop and phone, light and dark; pixel-dark covers navigation and touch");
 // Unique per project and run, for entities that tests create on the shared instance.
 export const unique = (testInfo, label) => `${label} ${testInfo.project.name} ${Date.now().toString(36)}`;
 

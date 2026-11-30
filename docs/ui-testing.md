@@ -238,18 +238,20 @@ theme case when they run one at a time, apart from the pairing request limit abo
   the iPhone SE descriptor at 375×667) and `pixel-dark` (Chromium, Pixel 7). The overflow sweep (320, 375, 768 and
   1440 px on every section) and the live-resize test run in the desktop projects. `navigation.spec.mjs` runs in all
   five projects, which is where every section is loaded in both colour schemes. The functional journeys (sign-in,
-  settings, module switches, apps, slots, the marketplace and accounts) repeat the same server round trips
-  against the one shared instance, so they run only in `desktop-light` (Chromium, desktop) and `phone-dark` (WebKit,
-  phone) through `functionalProject` in `tests/fixtures.mjs`: one project per engine and viewport. App-initiated
-  pairing journeys run in `desktop-light`, `desktop-dark` and `phone-dark`, and the withheld-name one in
-  `desktop-light`, because of the daemon's request limit; the claim runs in `desktop-light`. `layout.spec.mjs`
-  resizes `desktop-light` to check 44 px targets and no sideways scroll on Pairing, Marketplace, Accounts and Apps.
-  The phone More sheet's taps run in `phone-dark` and `pixel-dark`; a tap on its backdrop is checked in `pixel-dark`
-  only, because WebKit's touch emulation sends no click for it. `overview-spend.spec.mjs` (HUB-10, HUB-11) runs through
-  `functionalProject`. The second pass (#280) added these cases. `layout.spec.mjs` covers keyboard-only use, short screens
-  (1280×600, 1024×500, 667×375), 200% text at 1280 px, 1280 px at 200% zoom (640 CSS px) and 2560 px wide, in
-  `desktop-light`. The phone backdrop test in `navigation.spec.mjs` turns the phone to landscape and back with the
-  More sheet open and an unsaved Settings edit, in `phone-dark` and `pixel-dark`. The `intercepted` project (Chromium, 1440×900, light)
+  settings, module switches, apps, slots, the marketplace, accounts, Overview and Spend) run through `functionalProject`
+  in `tests/fixtures.mjs`, in `desktop-light` and `desktop-dark` (Chromium, desktop) and `phone-light` and `phone-dark`
+  (WebKit, phone): the main journeys on phone and desktop, in light and dark (#280). `pixel-dark` keeps to navigation
+  and touch. App-initiated pairing journeys run in `desktop-light`, `desktop-dark` and `phone-dark`, and the
+  withheld-name one in `desktop-light`, because of the daemon's request limit (a fourth project would pass 10 requests
+  in 10 minutes); in `phone-light`, owner-armed slots (`slots.spec.mjs`) cover approving, confirming and withdrawing.
+  The claim runs in `desktop-light`. `layout.spec.mjs` resizes `desktop-light` to check 44 px targets and no sideways
+  scroll on Pairing, Marketplace, Accounts and Apps. The phone More sheet's taps run in `phone-dark` and `pixel-dark`;
+  a tap on its backdrop is checked in `pixel-dark` only, because WebKit's touch emulation sends no click for it. The
+  second pass (#280) added these cases. `layout.spec.mjs` covers keyboard-only use, short screens (1280×600, 1024×500,
+  667×375), 200% text at 1280 px, 1280 px at 200% zoom (640 CSS px) and 2560 px wide, in `desktop-light`, emulating the
+  light and then the dark colour scheme in each test. The phone backdrop test in `navigation.spec.mjs` turns the phone
+  to landscape and back with the More sheet open and an unsaved Settings edit, in `phone-dark` and `pixel-dark`. The
+  `intercepted` project (Chromium, 1440×900, light)
   runs the specs in `intercepted/` and uses no instance.
 - **Serial.** `workers: 1`: the journeys share one instance.
 - **CI.** The `ui` job in `.github/workflows/ci.yml` checks out the pinned daemon, installs the locked Python and npm

@@ -96,6 +96,15 @@ test("Apps puts the detail beside the list from 1200 px, in its place below, wit
   expect(errors).toEqual([]);
 });
 
+// The Hub follows prefers-color-scheme (docs/ui-testing.md, "Theme and layout"). These tests run in desktop-light and
+// emulate each scheme in turn, checking the effective theme, so dark is exercised without another project gate.
+const BACKGROUND = { light: "#f3f4f6", dark: "#000000" };
+async function useScheme(page, colorScheme) {
+  await page.emulateMedia({ colorScheme });
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--bg").trim()))
+    .toBe(BACKGROUND[colorScheme]);
+}
+
 // The focused element and whether it shows a focus indicator (an outline or a ring).
 const focused = (page) => page.evaluate(() => {
   const el = document.activeElement;
@@ -108,108 +117,117 @@ const focused = (page) => page.evaluate(() => {
   };
 });
 
-test("keyboard only: the skip link, the rail and a page's controls, each with a visible focus", async ({ signedIn: page, errors }, testInfo) => {
+test("keyboard only, light and dark: the skip link, the rail and a page's controls, each with a visible focus", async ({ signedIn: page, errors }, testInfo) => {
   desktopLight(testInfo);
-  await openSection(page, "overview");
-  // A route change puts focus on main, so the next Tab is the page's first control.
-  await expect(page.locator("main")).toBeFocused();
-  await page.keyboard.press("Tab");
-  expect(await focused(page)).toMatchObject({ tag: "button", name: "Refresh", indicated: true });
-
-  // From the top of the document: the skip link shows when focused, then Tab walks the brand and the rail in order.
-  // Activating the skip link is not exercised: it opens Overview (#287).
-  const skip = page.getByRole("link", { name: "Skip to content" });
-  await skip.focus();
-  await expect(skip).toBeInViewport();
-  expect(await focused(page)).toMatchObject({ tag: "a", name: "Skip to content", indicated: true });
-  await page.keyboard.press("Tab");
-  expect(await focused(page)).toMatchObject({ tag: "a", name: "Hub" });
-  const order = [];
-  for (let i = 0; i < SECTIONS.length; i++) {
+  for (const colorScheme of ["light", "dark"]) {
+    await useScheme(page, colorScheme);
+    await openSection(page, "overview");
+    // A route change puts focus on main, so the next Tab is the page's first control.
+    await expect(page.locator("main")).toBeFocused();
     await page.keyboard.press("Tab");
-    const stop = await focused(page);
-    expect(stop.indicated, `${stop.name} shows focus`).toBe(true);
-    order.push(stop.section);
+    expect(await focused(page)).toMatchObject({ tag: "button", name: "Refresh", indicated: true });
+
+    // From the top of the document: the skip link shows when focused, then Tab walks the brand and the rail in order.
+    // Activating the skip link is not exercised: it opens Overview (#287).
+    const skip = page.getByRole("link", { name: "Skip to content" });
+    await skip.focus();
+    await expect(skip).toBeInViewport();
+    expect(await focused(page)).toMatchObject({ tag: "a", name: "Skip to content", indicated: true });
+    await page.keyboard.press("Tab");
+    expect(await focused(page)).toMatchObject({ tag: "a", name: "Hub" });
+    const order = [];
+    for (let i = 0; i < SECTIONS.length; i++) {
+      await page.keyboard.press("Tab");
+      const stop = await focused(page);
+      expect(stop.indicated, `${stop.name} shows focus`).toBe(true);
+      order.push(stop.section);
+    }
+    expect(order).toEqual(["overview", "pairing", "apps", "spend", "marketplace", "settings", "modules", "admin"]);
+
+    // Enter on a rail link opens the section and puts focus on main; Tab reaches its controls.
+    await page.locator('#nav a[data-section="settings"]').focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
+    await expect(page.locator('#nav a[data-section="settings"]')).toHaveAttribute("aria-current", "page");
+    await expect(page.locator("main")).toBeFocused();
+
+    // A setting edited by keyboard alone: arrows change it, the save bar's Discard is reachable and restores it.
+    const { turns, saveBar } = settingsControls(page);
+    const original = await turns.inputValue();
+    await turns.focus();
+    await page.keyboard.press("ArrowUp");
+    await expect(turns).toHaveValue(String(Number(original) + 1));
+    await expect(saveBar).toContainText("1 unsaved change");
+    const discard = saveBar.getByRole("button", { name: "Discard" });
+    for (let i = 0; i < 80 && !(await discard.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
+    await expect(discard).toBeFocused();
+    expect((await focused(page)).indicated).toBe(true);
+    await page.keyboard.press("Enter");
+    await expect(turns).toHaveValue(original);
+    await expect(saveBar).toBeHidden();
   }
-  expect(order).toEqual(["overview", "pairing", "apps", "spend", "marketplace", "settings", "modules", "admin"]);
-
-  // Enter on a rail link opens the section and puts focus on main; Tab reaches its controls.
-  await page.locator('#nav a[data-section="settings"]').focus();
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
-  await expect(page.locator('#nav a[data-section="settings"]')).toHaveAttribute("aria-current", "page");
-  await expect(page.locator("main")).toBeFocused();
-
-  // A setting edited by keyboard alone: arrows change it, the save bar's Discard is reachable and restores it.
-  const { turns, saveBar } = settingsControls(page);
-  const original = await turns.inputValue();
-  await turns.focus();
-  await page.keyboard.press("ArrowUp");
-  await expect(turns).toHaveValue(String(Number(original) + 1));
-  await expect(saveBar).toContainText("1 unsaved change");
-  const discard = saveBar.getByRole("button", { name: "Discard" });
-  for (let i = 0; i < 80 && !(await discard.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
-  await expect(discard).toBeFocused();
-  expect((await focused(page)).indicated).toBe(true);
-  await page.keyboard.press("Enter");
-  await expect(turns).toHaveValue(original);
-  await expect(saveBar).toBeHidden();
   expect(errors).toEqual([]);
 });
 
-test("short screens: every section fits, and the Settings save bar stays on screen with its buttons", async ({ signedIn: page, errors }, testInfo) => {
+test("short screens, light and dark: every section fits, and the Settings save bar stays on screen with its buttons", async ({ signedIn: page, errors }, testInfo) => {
   desktopLight(testInfo);
-  for (const [width, height] of [[1280, 600], [1024, 500], [667, 375]]) {
-    await page.setViewportSize({ width, height });
+  for (const colorScheme of ["light", "dark"]) {
+    await useScheme(page, colorScheme);
+    for (const [width, height] of [[1280, 600], [1024, 500], [667, 375]]) {
+      await page.setViewportSize({ width, height });
+      for (const section of SECTIONS) {
+        await openSection(page, section.id);
+        await expectNoHorizontalOverflow(page);
+      }
+      await openSection(page, "settings");
+      const { turns, saveBar } = settingsControls(page);
+      const original = await turns.inputValue();
+      await turns.fill(String(Number(original) + 2));
+      await expect(saveBar).toBeVisible();
+      const bar = await saveBar.boundingBox();
+      expect(bar.y + bar.height, `${width}x${height}: save bar inside the viewport`).toBeLessThanOrEqual(height);
+      // Below 900 px the bar sits above the bottom bar, not under it.
+      if (width < 900) expect(bar.y + bar.height).toBeLessThanOrEqual((await page.locator("#tabbar").boundingBox()).y);
+      for (const name of ["Discard", "Validate", "Save"]) await expect(saveBar.getByRole("button", { name, exact: true })).toBeInViewport();
+      // At least half the screen is left for the page above the docked bars.
+      expect(bar.y, `${width}x${height}: room above the save bar`).toBeGreaterThanOrEqual(height * 0.5 - 1);
+      await saveBar.getByRole("button", { name: "Discard" }).click();
+      await expect(turns).toHaveValue(original);
+    }
+  }
+  expect(errors).toEqual([]);
+});
+
+test("200% zoom at 1280 px and a 2560 px screen, light and dark: nothing scrolls sideways and lines stay readable", async ({ signedIn: page, errors }, testInfo) => {
+  desktopLight(testInfo);
+  for (const colorScheme of ["light", "dark"]) {
+    await useScheme(page, colorScheme);
+    // Root text at 200% (text-size approximation), then 1280 px at 200% browser zoom, which lays out as 640 CSS px.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    for (const section of SECTIONS) {
+      await openSection(page, section.id);
+      await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+      await expectNoHorizontalOverflow(page);
+      await expect(page.getByRole("heading", { name: section.label, level: 1 })).toBeInViewport();
+      await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
+    }
+    await page.setViewportSize({ width: 640, height: 400 });
     for (const section of SECTIONS) {
       await openSection(page, section.id);
       await expectNoHorizontalOverflow(page);
+      await expect(page.locator("#tabbar")).toBeVisible();
     }
-    await openSection(page, "settings");
-    const { turns, saveBar } = settingsControls(page);
-    const original = await turns.inputValue();
-    await turns.fill(String(Number(original) + 2));
-    await expect(saveBar).toBeVisible();
-    const bar = await saveBar.boundingBox();
-    expect(bar.y + bar.height, `${width}x${height}: save bar inside the viewport`).toBeLessThanOrEqual(height);
-    // Below 900 px the bar sits above the bottom bar, not under it.
-    if (width < 900) expect(bar.y + bar.height).toBeLessThanOrEqual((await page.locator("#tabbar").boundingBox()).y);
-    for (const name of ["Discard", "Validate", "Save"]) await expect(saveBar.getByRole("button", { name, exact: true })).toBeInViewport();
-    // At least half the screen is left for the page above the docked bars.
-    expect(bar.y, `${width}x${height}: room above the save bar`).toBeGreaterThanOrEqual(height * 0.5 - 1);
-    await saveBar.getByRole("button", { name: "Discard" }).click();
-    await expect(turns).toHaveValue(original);
-  }
-  expect(errors).toEqual([]);
-});
-
-test("200% zoom at 1280 px and a 2560 px screen: nothing scrolls sideways and lines stay readable", async ({ signedIn: page, errors }, testInfo) => {
-  desktopLight(testInfo);
-  // Root text at 200% (text-size approximation), then 1280 px at 200% browser zoom, which lays out as 640 CSS px.
-  await page.setViewportSize({ width: 1280, height: 800 });
-  for (const section of SECTIONS) {
-    await openSection(page, section.id);
-    await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
-    await expectNoHorizontalOverflow(page);
-    await expect(page.getByRole("heading", { name: section.label, level: 1 })).toBeInViewport();
-    await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
-  }
-  await page.setViewportSize({ width: 640, height: 400 });
-  for (const section of SECTIONS) {
-    await openSection(page, section.id);
-    await expectNoHorizontalOverflow(page);
-    await expect(page.locator("#tabbar")).toBeVisible();
-  }
-  // Very wide: the content keeps a readable maximum width instead of stretching across the screen.
-  await page.setViewportSize({ width: 2560, height: 1000 });
-  for (const section of SECTIONS) {
-    await openSection(page, section.id);
-    await expectNoHorizontalOverflow(page);
-    const main = await page.locator("main").evaluate((el) => {
-      const style = getComputedStyle(el);
-      return el.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-    });
-    expect(main, `${section.label} content width`).toBeLessThanOrEqual(1100);
+    // Very wide: the content keeps a readable maximum width instead of stretching across the screen.
+    await page.setViewportSize({ width: 2560, height: 1000 });
+    for (const section of SECTIONS) {
+      await openSection(page, section.id);
+      await expectNoHorizontalOverflow(page);
+      const main = await page.locator("main").evaluate((el) => {
+        const style = getComputedStyle(el);
+        return el.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      });
+      expect(main, `${section.label} content width`).toBeLessThanOrEqual(1100);
+    }
   }
   expect(errors).toEqual([]);
 });
