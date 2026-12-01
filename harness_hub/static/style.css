@@ -64,6 +64,15 @@
 
 html, body { margin: 0; }
 
+/* Focus scrolling and scrollIntoView keep a control clear of what is fixed or stuck at the bottom (WCAG 2.2 SC 2.4.11):
+   the Settings save bar while it shows (--savebar-reserve, its height and offset, measured by pages/settings.mjs), and
+   below 900px the bottom bar. 20px more leaves room for the 5px focus ring, and for WebKit, which scrolls a text
+   field's inner text into view rather than its box, the field's 11px of padding and border below that text. */
+html { scroll-padding-bottom: calc(var(--savebar-reserve, 0px) + 20px); }
+@media (max-width: 899.98px) {
+  html { scroll-padding-bottom: calc(var(--tabbar-h) + var(--savebar-reserve, 0px) + 20px); }
+}
+
 body {
   background: var(--bg);
   color: var(--text);

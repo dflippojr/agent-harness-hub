@@ -202,6 +202,13 @@ async function boot() {
     location.reload();
   });
   window.addEventListener("hub:signed-out", () => location.reload());
+  // The skip link's #main would reach the hash router, which knows no such section and opens Overview, dropping the
+  // page and its unsaved edits: move focus to the page instead and leave the URL alone.
+  document.querySelector("a.skip").addEventListener("click", (event) => {
+    event.preventDefault();
+    main.focus({ preventScroll: true });
+    main.scrollIntoView({ block: "start" });
+  });
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || !sheetOpen()) return;
     setMenu(false);

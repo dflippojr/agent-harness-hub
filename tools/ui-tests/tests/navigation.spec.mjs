@@ -169,7 +169,9 @@ test("phone: pages fit the device width and the bottom bar navigates", async ({ 
 // Where Tab put focus, against the fixed bottom bar and the Settings save bar (WCAG 2.2 SC 2.4.11, #283). A control in
 // one of those bars is the bar itself, not something under it.
 async function focusAboveBars(page) {
-  return page.evaluate(() => {
+  return page.evaluate(async () => {
+    // WebKit scrolls a focused text field into view a frame or so after the Tab: measure where it settles.
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const el = document.activeElement;
     const dock = document.querySelector(".settings-dock");
     const label = el.getAttribute("aria-label") || el.labels?.[0]?.textContent || el.textContent || "";
@@ -193,12 +195,17 @@ test("phone: keyboard focus stays above the bottom bar and the Settings save bar
     for (const size of sizes) {
       await page.setViewportSize(size);
       for (const id of ["settings", "apps"]) {
-        await openSection(page, id);
-        let original = null;
+        if (id === "settings") await openSection(page, id);
+        else {
+          // From Settings by the bottom bar, without a reload: the room kept for the save bar goes with the page.
+          await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Apps" }).click();
+          await expect(page.getByRole("heading", { name: "Paired apps and keys" })).toBeVisible();
+          expect(await page.evaluate(() => document.documentElement.style.getPropertyValue("--savebar-reserve"))).toBe("");
+          await page.locator("main").focus();
+        }
         if (id === "settings") {
           // An unsaved edit shows the save bar, which sticks above the bottom bar; focus starts back at main.
-          original = await turns.inputValue();
-          await turns.fill(String(Number(original) + 1));
+          await turns.fill(String(Number(await turns.inputValue()) + 1));
           await expect(saveBar).toBeVisible();
           await page.locator("main").focus();
         }
@@ -208,10 +215,6 @@ test("phone: keyboard focus stays above the bottom bar and the Settings save bar
           if (!stop.inBar && stop.bottom > stop.limit) {
             hidden.push(`${id} ${size.width}x${size.height} ${stop.name}: bottom ${stop.bottom} > ${stop.limit}`);
           }
-        }
-        if (original !== null) {
-          await saveBar.getByRole("button", { name: "Discard" }).click();
-          await expect(saveBar).toBeHidden();
         }
       }
     }

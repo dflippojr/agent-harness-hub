@@ -93,6 +93,14 @@ export function renderSettings(main) {
       h("div", { class: "settings-cat-lists" }, registryLabel, registryList, controlLabel, controlList)),
     h("div", { class: "settings-main" }, pane, empty)), dock);
   filter.addEventListener("input", () => setQuery(filter.value));
+  // The save bar's height and its sticky offset (12 px above the bottom bar or the screen's edge, style.css), reserved
+  // for focus scrolling while it shows; it wraps to two or three rows on a narrow screen.
+  const root = document.documentElement.style;
+  const reserve = new ResizeObserver(() => {
+    if (dock.offsetHeight) root.setProperty("--savebar-reserve", `${dock.offsetHeight + 12}px`);
+    else root.removeProperty("--savebar-reserve");
+  });
+  reserve.observe(dock);
   drawHead();
   const controls = controlCards().map((card) => {
     const body = h("div", { class: "settings-control-body" });
@@ -605,7 +613,7 @@ export function renderSettings(main) {
     if (!stopped) poll.schedule(restarting ? POLL_MS : 5000, { whileHidden: restarting });
   }
   void load(); void pollHealth();
-  const stop = () => { stopped = true; poll.stop(); };
+  const stop = () => { stopped = true; poll.stop(); reserve.disconnect(); root.removeProperty("--savebar-reserve"); };
   // The banner's Retry now reads again in place, so an unsaved edit survives it, in a setting or a control.
   stop.retry = () => load(true);
   return stop;
