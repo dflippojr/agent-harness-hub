@@ -179,7 +179,8 @@ async function focusAboveBars(page) {
     if (el === document.body || el.matches("main") || el.closest("#tabbar, #nav, .settings-dock")) return { name, inBar: true };
     const box = el.getBoundingClientRect();
     const tabbar = document.getElementById("tabbar");
-    const bar = tabbar.offsetParent ? tabbar.getBoundingClientRect().top : window.innerHeight;
+    // Fixed, so it has no offsetParent even when shown: below 900 px it is laid out, on a desktop it is display: none.
+    const bar = tabbar.getClientRects().length ? tabbar.getBoundingClientRect().top : window.innerHeight;
     const save = dock && !dock.hidden ? dock.getBoundingClientRect().top : Infinity;
     return { name, inBar: false, bottom: Math.round(box.bottom), limit: Math.round(Math.min(bar, save)) };
   });
