@@ -94,7 +94,7 @@ test("Settings fields are at least 16 px on a phone, in every category", async (
   test.skip(testInfo.project.name !== "phone-dark", "the phone-dark project measures phone field sizes");
   await openSection(page, "settings");
   const fieldSizes = () => page.locator("main").locator("input, select, textarea").evaluateAll((els) => els
-    .filter((el) => el.checkVisibility() && el.type !== "checkbox" && el.type !== "radio")
+    .filter((el) => el.checkVisibility())
     .map((el) => ({ field: el.getAttribute("aria-label") || el.id || el.name || el.type,
       size: parseFloat(getComputedStyle(el).fontSize) })));
   const categories = page.getByRole("navigation", { name: "Setting categories" }).getByRole("button");
