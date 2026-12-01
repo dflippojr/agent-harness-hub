@@ -1,7 +1,8 @@
 // HUB-01 navigation and layout: every section loads and survives a reload, the theme follows the color scheme, the
 // rail is grouped with its footer, phones get the bottom bar and its More sheet, and no page scrolls sideways at 320,
 // 375, 768 or 1440 px.
-import { SECTIONS, expect, expectNoHorizontalOverflow, hubApi, hubUrl, isPhone, openSection, scheme, test } from "./fixtures.mjs";
+import { SECTIONS, expect, expectNoHorizontalOverflow, hubApi, hubUrl, isPhone, openSection, scheme, settingsControls, test }
+  from "./fixtures.mjs";
 
 const BACKGROUND = { light: "#f3f4f6", dark: "#000000" };
 const CLI_PARITY_SECTIONS = ["admin", "apps", "marketplace", "modules", "pairing", "settings"];
@@ -193,6 +194,40 @@ test("phone: a tap on the backdrop closes More and returns focus; taps inside th
     await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Apps" }).tap();
     await expect(more).toHaveAttribute("aria-expanded", "false");
     await expect(page).toHaveURL(/#\/apps$/);
+
+    // Rotation mid-flow (second UI testing pass, #280): an unsaved Settings edit and the open sheet survive turning
+    // the phone to landscape and back, the sheet's last control stays reachable, and Escape still closes it.
+    const portrait = page.viewportSize();
+    const landscape = { width: portrait.height, height: portrait.width };
+    await openSection(page, "settings");
+    const { turns, saveBar } = settingsControls(page);
+    const original = await turns.inputValue();
+    const edited = String(Number(original) + 3);
+    await turns.fill(edited);
+    await expect(saveBar).toContainText("1 unsaved change");
+    await more.tap();
+    await expect(sheet).toBeVisible();
+    await page.setViewportSize(landscape);
+    await expect(more).toHaveAttribute("aria-expanded", "true");
+    await expectNoHorizontalOverflow(page);
+    const signOut = sheet.getByRole("button", { name: "Sign out" });
+    await signOut.scrollIntoViewIfNeeded();
+    await expect(signOut).toBeInViewport();
+    await page.setViewportSize(portrait);
+    await page.keyboard.press("Escape");
+    await expect(more).toHaveAttribute("aria-expanded", "false");
+    await expect(more).toBeFocused();
+    await expect(sheet).toBeHidden();
+    await expectNoHorizontalOverflow(page);
+    await expect(turns).toHaveValue(edited);
+    await expect(saveBar).toContainText(`sessions.max_turns ${original} → ${edited}`);
+    // Again with the sheet closed; then Discard puts the setting back.
+    await page.setViewportSize(landscape);
+    await expect(turns).toHaveValue(edited);
+    await page.setViewportSize(portrait);
+    await saveBar.getByRole("button", { name: "Discard" }).click();
+    await expect(turns).toHaveValue(original);
+    await expect(saveBar).toBeHidden();
     expect(errors).toEqual([]);
   });
 

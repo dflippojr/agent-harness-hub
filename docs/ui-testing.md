@@ -9,8 +9,8 @@ The agent-ops `ui-testing-pass` skill reads this file. The commands and the safe
 
 ## Scope and isolation
 
-- **Target.** The Hub console, all seven sections: Overview, Settings, Modules, Apps, Pairing requests, Marketplace,
-  and Accounts and maintenance. It is served by the Hub (`python -m harness_hub`) from this repository.
+- **Target.** The Hub console, all eight sections: Overview, Settings, Modules, Apps, Spend, Pairing requests,
+  Marketplace, and Accounts and maintenance. It is served by the Hub (`python -m harness_hub`) from this repository.
 - **The daemon.** A real Agent Harness daemon from an agent-harness checkout at the commit CI pins
   (`3d3b806a4445254423af52d753171bc497ca1be9`) or later, run with `HARNESS_FAKE_MODEL`.
   Every model reply is scripted. The Hub never asks it for one: the Hub reads and changes the daemon's owner API.
@@ -149,6 +149,8 @@ device and the Windows `tailscaled` service, so it is not applicable here.
 | HUB-07 pairing | `#/pairing`; ready: "History · last day" | own request per test | Create a request: its card is under "Needs you", marked "Needs approval". Type a wrong code and Approve; type the App's code and Approve; reload. Create an elevated request: Approve stays disabled until the acknowledgement is checked. Deny, Cancel, Deny, **Confirm deny**, reload. | Wrong code: "the match code does not match the one the App shows" (see #43). Right code: "Approved <name>. The app now fetches its own token.", then a row under "Waiting for the app". Deny asks inside the card ("Deny <name>?"); afterwards the request is a "Denied" row in the History table. | Audit: `pairing_request.create`, `pairing_request.approve`, `pairing_request.deny` |
 | HUB-08 marketplace | `#/marketplace`; ready: button "Set up financial-planner" | default | **Set up financial-planner**, Cancel. Set up again, check any acknowledgement, choose an origin if asked, **Approve**, Done, reload, **Withdraw slot for financial-planner**, **Confirm withdraw**, reload. | "Being listed here grants nothing." Consent, inside the financial-planner card: "Nothing is armed until you approve."; Cancel returns focus to its Set up button. Approve: "Slot armed for financial-planner" in the same card. Confirm withdraw asks inside the slot (`role=alert`). After withdraw and reload: "Set up financial-planner" again. | Not checked in pass 1 |
 | HUB-09 accounts | `#/admin`; ready: heading "Synthetic member" (the first member's detail pane, loaded without a run step) | default | **Add member** in the page head; fill a unique login and name in the pane, **Add member**. Reload. Open the member's row, **Disable**, **Confirm update member**. Reload and open the row again. Open **Audit** and run "Read retained audit". | The members table shows readable values (GiB, Enabled). "Daemon accepted add member." and the new member's pane opens. The member is listed after reload. Disable asks inside the pane and shows the member id; after it, the row reads Disabled and the pane offers **Enable**. Audit lists the retained rows. | Audit: `create` with outcome `ok` for the added member; adding the same login again is refused and adds `create` with outcome `denied` and detail "login already a member". Each row shows its `ts` as a readable time (asserted by the suite; the #88 regression check) |
+| HUB-10 overview | `#/overview`; ready: heading "Daemon" | default | Read the status tiles, open the **All N core capabilities present** line, **Refresh**, then **Manage modules**. | The Status group's tiles: This Hub "Claimed", "UI test Hub" and its key id; Daemon "Healthy" and its Owner API version; Settings "Revision n" and "Restart is manual here". "Modules · on of total on" matches the daemon's modules, the core line lists each capability, Hosted backends reads "None configured.", Details shows the loopback daemon address and "Yes, as “UI test Hub”". Refresh re-reads `/api/overview` and stamps "Updated … · every 30 s". Manage modules opens Modules. A "N pairing requests need you" card shows only while requests wait: the seeded two expire about ten minutes after Start. | Not applicable (read-only) |
+| HUB-11 spend | `#/spend`; ready: table "App usage, sortable by any column" | default | Sort the App usage table by clicking **App** twice, then by **Requests** with Enter and Space. **Refresh spend**. | Cost (USD) sorts descending first (`aria-sort`); a text column sorts ascending first, a number column descending, and a second activation reverses it, with focus kept on the redrawn button. The Synthetic App row shows "Running r/R · queued q/Q". The Backends table has Backend and the Today and 7 days requests, tokens and cost columns; a local model's cost is "—". Refresh keeps the sort. | Not applicable (read-only) |
 
 **Independence between cases.** HUB-04 and HUB-05 put the setting back. HUB-06 overwrites the seeded app's caps
 and retention with fresh values each time. HUB-07 and HUB-09 create uniquely named rows (suffix: project and time).
@@ -236,14 +238,20 @@ theme case when they run one at a time, apart from the pairing request limit abo
   the iPhone SE descriptor at 375×667) and `pixel-dark` (Chromium, Pixel 7). The overflow sweep (320, 375, 768 and
   1440 px on every section) and the live-resize test run in the desktop projects. `navigation.spec.mjs` runs in all
   five projects, which is where every section is loaded in both colour schemes. The functional journeys (sign-in,
-  settings, module switches, apps, slots, the marketplace and accounts) repeat the same server round trips
-  against the one shared instance, so they run only in `desktop-light` (Chromium, desktop) and `phone-dark` (WebKit,
-  phone) through `functionalProject` in `tests/fixtures.mjs`: one project per engine and viewport. App-initiated
-  pairing journeys run in `desktop-light`, `desktop-dark` and `phone-dark`, and the withheld-name one in
-  `desktop-light`, because of the daemon's request limit; the claim runs in `desktop-light`. `layout.spec.mjs`
-  resizes `desktop-light` to check 44 px targets and no sideways scroll on Pairing, Marketplace, Accounts and Apps.
-  The phone More sheet's taps run in `phone-dark` and `pixel-dark`; a tap on its backdrop is checked in `pixel-dark`
-  only, because WebKit's touch emulation sends no click for it. The `intercepted` project (Chromium, 1440×900, light)
+  settings, module switches, apps, slots, the marketplace, accounts, Overview and Spend) run through `functionalProject`
+  in `tests/fixtures.mjs`, in `desktop-light` and `desktop-dark` (Chromium, desktop) and `phone-light` and `phone-dark`
+  (WebKit, phone): the main journeys on phone and desktop, in light and dark (#280). `pixel-dark` keeps to navigation
+  and touch. App-initiated pairing journeys run in `desktop-light`, `desktop-dark` and `phone-dark`, and the
+  withheld-name one in `desktop-light`, because of the daemon's request limit (a fourth project would pass 10 requests
+  in 10 minutes); in `phone-light`, owner-armed slots (`slots.spec.mjs`) cover approving, confirming and withdrawing.
+  The claim runs in `desktop-light`. `layout.spec.mjs` resizes `desktop-light` to check 44 px targets and no sideways
+  scroll on Pairing, Marketplace, Accounts and Apps. The phone More sheet's taps run in `phone-dark` and `pixel-dark`;
+  a tap on its backdrop is checked in `pixel-dark` only, because WebKit's touch emulation sends no click for it. The
+  second pass (#280) added these cases. `layout.spec.mjs` covers keyboard-only use, short screens (1280×600, 1024×500,
+  667×375), 200% text at 1280 px, 1280 px at 200% zoom (640 CSS px) and 2560 px wide, in `desktop-light`, emulating the
+  light and then the dark colour scheme in each test. The phone backdrop test in `navigation.spec.mjs` turns the phone
+  to landscape and back with the More sheet open and an unsaved Settings edit, in `phone-dark` and `pixel-dark`. The
+  `intercepted` project (Chromium, 1440×900, light)
   runs the specs in `intercepted/` and uses no instance.
 - **Serial.** `workers: 1`: the journeys share one instance.
 - **CI.** The `ui` job in `.github/workflows/ci.yml` checks out the pinned daemon, installs the locked Python and npm
