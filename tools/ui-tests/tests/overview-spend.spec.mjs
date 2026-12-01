@@ -97,3 +97,34 @@ test("Spend sorts App usage by any column, by mouse and keyboard, and refreshes"
   await expect(page.locator("main .refreshed")).toContainText("Refreshes every minute while this tab is visible.");
   expect(errors).toEqual([]);
 });
+
+// #282: at desktop widths both Spend tables fit the content column, so the Backends table's "7 days cost" column is
+// not clipped behind a sideways scroll. Below 700 px the tables may still scroll inside their own box.
+test("Spend tables fit the content column at 1280 and 1440 px wide", async ({ signedIn: page, errors }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-light" && testInfo.project.name !== "desktop-dark", "desktop widths only");
+  for (const width of [1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await openSection(page, "spend");
+    await expect(page.getByRole("table", { name: "Backend usage today and over the last 7 days" })
+      .locator("tr[data-backend]").first()).toBeVisible();
+    const boxes = page.locator(".spend-table");
+    await expect(boxes).toHaveCount(2);
+    const sizes = await boxes.evaluateAll((els) => els.map((el) => ({ scroll: el.scrollWidth, client: el.clientWidth })));
+    for (const { scroll, client } of sizes) expect(scroll, `a .spend-table at ${width} px`).toBeLessThanOrEqual(client);
+  }
+  expect(errors).toEqual([]);
+});
+
+// #285: every sort button in the App usage table is a full 44x44 px target (--tap), the short "App" one too.
+test("Spend sort buttons are at least 44 px in each direction", async ({ signedIn: page, errors }) => {
+  await openSection(page, "spend");
+  const buttons = page.getByRole("table", { name: "App usage, sortable by any column" }).locator("button.sort");
+  await expect(buttons).toHaveCount(5);
+  for (const button of await buttons.all()) {
+    const box = await button.boundingBox();
+    const name = (await button.textContent()).trim();
+    expect(box.width, `width of the ${name} sort button`).toBeGreaterThanOrEqual(44);
+    expect(box.height, `height of the ${name} sort button`).toBeGreaterThanOrEqual(44);
+  }
+  expect(errors).toEqual([]);
+});
