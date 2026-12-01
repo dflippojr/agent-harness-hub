@@ -91,8 +91,9 @@ test("Accounts at 1280, 1440 and 1920 px: the members table fits beside the deta
   expect(errors).toEqual([]);
 });
 
-test("200% text on a 375 px phone: every section, its title included, stays within the screen", async ({ signedIn: page, errors }, testInfo) => {
-  test.skip(!testInfo.project.name.startsWith("phone"), "the 375 px iPhone SE projects, light and dark");
+// Every project at the iPhone SE's 375 px: WebKit on the phone projects, Chromium on the others.
+test("200% text at 375 px: every section, its title included, stays within the screen", async ({ signedIn: page, errors }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
   const overflow = [];
   for (const section of SECTIONS) {
     await openSection(page, section.id);
