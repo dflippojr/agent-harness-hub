@@ -87,3 +87,30 @@ test("the absent memory library module is explained, not shown as an error", asy
   await expect(box.locator(".notice.bad")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+// #286: every Settings field is at least 16 px, so iOS Safari does not zoom the page when one takes focus; the phone
+// projects are the ones that matter. Each category shows its own fields, so every category is visited.
+test("Settings fields are at least 16 px, in every category", async ({ signedIn: page, errors }, testInfo) => {
+  functionalProject(testInfo);
+  await openSection(page, "settings");
+  const fieldSizes = () => page.locator("main").locator("input, select, textarea").evaluateAll((els) => els
+    .filter((el) => el.checkVisibility())
+    .map((el) => ({ field: el.getAttribute("aria-label") || el.id || el.name || el.type,
+      size: parseFloat(getComputedStyle(el).fontSize) })));
+  const categories = page.getByRole("navigation", { name: "Setting categories" }).getByRole("button");
+  const count = await categories.count();
+  expect(count).toBeGreaterThan(1);
+  let measured = 0;
+  for (let i = 0; i < count; i += 1) {
+    await categories.nth(i).click();
+    await expect(categories.nth(i)).toHaveAttribute("aria-current", "true");
+    const label = (await categories.nth(i).textContent()).trim();
+    for (const { field, size } of await fieldSizes()) {
+      expect(size, `font size of ${field} in ${label}`).toBeGreaterThanOrEqual(16);
+      measured += 1;
+    }
+  }
+  // The filter field plus at least one setting's control.
+  expect(measured).toBeGreaterThan(count);
+  expect(errors).toEqual([]);
+});
