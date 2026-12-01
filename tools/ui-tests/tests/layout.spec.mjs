@@ -98,6 +98,10 @@ test("200% text at 375 px: every section, its title included, stays within the s
   for (const section of SECTIONS) {
     await openSection(page, section.id);
     await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+    if (section.id === "settings") {
+      // A long-lived install's revision, whatever the earlier journeys' saves left (#291 overflowed at "Revision 12").
+      await page.locator(".revision-chip").evaluate((el) => { el.textContent = el.textContent.replace(/\d+/, "12345"); });
+    }
     const title = await page.getByRole("heading", { name: section.label, level: 1 }).boundingBox();
     expect(title.x + title.width, `${section.label} title`).toBeLessThanOrEqual(375);
     // Every section is swept, and each one that scrolls sideways is named with the elements past the right edge.
@@ -112,10 +116,7 @@ test("200% text at 375 px: every section, its title included, stays within the s
         })
         .map((el) => el.outerHTML.slice(0, 80)).slice(0, 3),
     }));
-    // Settings' revision chip runs past the edge once the revision has two digits (#291); its title is still checked.
-    if (found.scroll > 375 && section.id !== "settings") {
-      overflow.push(`${section.label}: scrollWidth ${found.scroll}, ${found.past.join(" | ")}`);
-    }
+    if (found.scroll > 375) overflow.push(`${section.label}: scrollWidth ${found.scroll}, ${found.past.join(" | ")}`);
     await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
   }
   expect(overflow).toEqual([]);
