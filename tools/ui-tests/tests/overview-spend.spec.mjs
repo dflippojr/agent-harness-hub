@@ -101,7 +101,7 @@ test("Spend sorts App usage by any column, by mouse and keyboard, and refreshes"
 // #282: at desktop widths both Spend tables fit the content column, so the Backends table's "7 days cost" column is
 // not clipped behind a sideways scroll. Below 700 px the tables may still scroll inside their own box.
 test("Spend tables fit the content column at 1280 and 1440 px wide", async ({ signedIn: page, errors }, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-light" && testInfo.project.name !== "desktop-dark", "desktop widths only");
+  functionalProject(testInfo);
   for (const width of [1280, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await openSection(page, "spend");

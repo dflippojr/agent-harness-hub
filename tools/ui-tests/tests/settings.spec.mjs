@@ -88,10 +88,10 @@ test("the absent memory library module is explained, not shown as an error", asy
   expect(errors).toEqual([]);
 });
 
-// #286: on a phone every Settings field is at least 16 px, so iOS Safari does not zoom the page when one takes focus.
-// Each category shows its own fields, so every category is visited.
-test("Settings fields are at least 16 px on a phone, in every category", async ({ signedIn: page, errors }, testInfo) => {
-  test.skip(testInfo.project.name !== "phone-dark", "the phone-dark project measures phone field sizes");
+// #286: every Settings field is at least 16 px, so iOS Safari does not zoom the page when one takes focus; the phone
+// projects are the ones that matter. Each category shows its own fields, so every category is visited.
+test("Settings fields are at least 16 px, in every category", async ({ signedIn: page, errors }, testInfo) => {
+  functionalProject(testInfo);
   await openSection(page, "settings");
   const fieldSizes = () => page.locator("main").locator("input, select, textarea").evaluateAll((els) => els
     .filter((el) => el.checkVisibility())
