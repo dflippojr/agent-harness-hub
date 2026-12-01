@@ -1,10 +1,11 @@
 // Layout over the real daemon's rows: 44 px targets and no sideways scroll on the pages with the densest cards, at a
 // phone and a desktop width. One Chromium desktop project resizes; navigation.spec.mjs sweeps every section's overflow
 // on every device. The second UI testing pass (#280) added keyboard-only use, short screens, 200% zoom and a very
-// wide screen. Defects that pass filed are not asserted here: focus hidden under the phone bars (#283), phone pages at
-// 200% text (#284), the desktop tables that scroll inside their card (#281, #282) and the skip link (#287).
-import { SECTIONS, appClaims, armSlot, expect, expectNoHorizontalOverflow, hubApi, openSection, pkce, settingsControls, test, unique }
-  from "./fixtures.mjs";
+// wide screen. Defects that pass filed are not asserted here: focus hidden under the phone bars (#283), the Spend table
+// that scrolls inside its card (#282) and the skip link (#287).
+import {
+  SECTIONS, appClaims, armSlot, expect, expectNoHorizontalOverflow, hubApi, openSection, pkce, settingsControls, test, unique,
+} from "./fixtures.mjs";
 
 const desktopLight = (testInfo) => test.skip(testInfo.project.name !== "desktop-light", "resizes one desktop project");
 const WIDTHS = [390, 1280];
@@ -64,6 +65,43 @@ test("Accounts keeps 44 px targets, and a long login at 320 px stays inside the 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   const open = await page.getByRole("button", { name: `Open ${display}` }).boundingBox();
   expect(open.x + open.width).toBeLessThanOrEqual(320);
+  expect(errors).toEqual([]);
+});
+
+test("Accounts at 1280, 1440 and 1920 px: the members table fits beside the detail, with every Open button inside it", async ({ signedIn: page, errors }, testInfo) => {
+  desktopLight(testInfo);
+  await openSection(page, "admin");
+  const wrap = page.locator(".admin-table .table-wrap");
+  for (const width of [1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    const pane = await page.locator(".admin-member").boundingBox();
+    const box = await wrap.boundingBox();
+    expect(box.x + box.width, `${width}: the detail sits beside the list`).toBeLessThanOrEqual(pane.x);
+    const { client, scroll } = await wrap.evaluate((el) => ({ client: el.clientWidth, scroll: el.scrollWidth }));
+    expect(scroll, `${width}: the members table does not scroll sideways`).toBeLessThanOrEqual(client);
+    const buttons = await wrap.getByRole("button", { name: /^Open / }).all();
+    expect(buttons.length).toBeGreaterThan(0);
+    for (const button of buttons) {
+      const open = await button.boundingBox();
+      const name = await button.textContent();
+      expect(open.x, `${width}: ${name}`).toBeGreaterThanOrEqual(box.x);
+      expect(open.x + open.width, `${width}: ${name}`).toBeLessThanOrEqual(box.x + box.width);
+    }
+  }
+  expect(errors).toEqual([]);
+});
+
+test("200% text on a 375 px phone: every section, its title included, stays within the screen", async ({ signedIn: page, errors }, testInfo) => {
+  test.skip(!testInfo.project.name.startsWith("phone"), "the 375 px iPhone SE projects, light and dark");
+  for (const section of SECTIONS) {
+    await openSection(page, section.id);
+    await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+    const title = page.getByRole("heading", { name: section.label, level: 1 });
+    await expectNoHorizontalOverflow(page);
+    const box = await title.boundingBox();
+    expect(box.x + box.width, `${section.label} title`).toBeLessThanOrEqual(375);
+    await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
+  }
   expect(errors).toEqual([]);
 });
 
