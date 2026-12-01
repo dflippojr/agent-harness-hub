@@ -226,7 +226,7 @@ test("keyboard only, light and dark: the skip link, the rail and a page's contro
 });
 
 test("the skip link moves focus to the page and keeps the section, its URL and an unsaved Settings edit", async ({ signedIn: page, errors }, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop-light", "a keyboard journey: one desktop project");
+  desktopLight(testInfo);
   await openSection(page, "settings");
   const { turns, saveBar } = settingsControls(page);
   const original = await turns.inputValue();

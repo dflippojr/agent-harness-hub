@@ -166,8 +166,8 @@ test("phone: pages fit the device width and the bottom bar navigates", async ({ 
   expect(errors).toEqual([]);
 });
 
-// Where Tab put focus, against the fixed bottom bar and the Settings save bar (WCAG 2.2 SC 2.4.11, #283). A control in
-// one of those bars is the bar itself, not something under it.
+// Where Tab put focus, against the fixed bottom bar (phones) and the Settings save bar (WCAG 2.2 SC 2.4.11, #283). A
+// control in one of those bars, or in the rail, is the bar itself, not something under it.
 async function focusAboveBars(page) {
   return page.evaluate(async () => {
     // WebKit scrolls a focused text field into view a frame or so after the Tab: measure where it settles.
@@ -178,18 +178,21 @@ async function focusAboveBars(page) {
     const name = `${el.tagName.toLowerCase()} ${label.trim().replace(/\s+/g, " ").slice(0, 40)}`;
     if (el === document.body || el.matches("main") || el.closest("#tabbar, #nav, .settings-dock")) return { name, inBar: true };
     const box = el.getBoundingClientRect();
-    const bar = document.getElementById("tabbar").getBoundingClientRect().top;
+    const tabbar = document.getElementById("tabbar");
+    const bar = tabbar.offsetParent ? tabbar.getBoundingClientRect().top : window.innerHeight;
     const save = dock && !dock.hidden ? dock.getBoundingClientRect().top : Infinity;
     return { name, inBar: false, bottom: Math.round(box.bottom), limit: Math.round(Math.min(bar, save)) };
   });
 }
 
-test("phone: keyboard focus stays above the bottom bar and the Settings save bar, upright and sideways",
+test("keyboard focus stays above the bottom bar and the Settings save bar: phones upright and sideways, a short desktop",
   async ({ signedIn: page, errors }, testInfo) => {
-    test.skip(!["phone-dark", "pixel-dark"].includes(testInfo.project.name), "one WebKit and one Chromium phone");
+    // The iPhone projects also turn sideways (667x375); the desktop ones use a short window (1024x500), where only the
+    // save bar can cover a control.
     const portrait = page.viewportSize();
-    const sizes = testInfo.project.name === "phone-dark" ? [portrait, { width: portrait.height, height: portrait.width }]
-      : [portrait];
+    const sizes = !isPhone(testInfo) ? [{ width: 1024, height: 500 }]
+      : testInfo.project.name.startsWith("phone") ? [portrait, { width: portrait.height, height: portrait.width }]
+        : [portrait];
     const { turns, saveBar } = settingsControls(page);
     const hidden = [];
     for (const size of sizes) {
@@ -197,8 +200,9 @@ test("phone: keyboard focus stays above the bottom bar and the Settings save bar
       for (const id of ["settings", "apps"]) {
         if (id === "settings") await openSection(page, id);
         else {
-          // From Settings by the bottom bar, without a reload: the room kept for the save bar goes with the page.
-          await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Apps" }).click();
+          // From Settings by the bottom bar or the rail, without a reload: the room kept for the save bar goes with the
+          // page.
+          await page.locator('#tabbar a[data-section="apps"]:visible, #nav a[data-section="apps"]:visible').click();
           await expect(page.getByRole("heading", { name: "Paired apps and keys" })).toBeVisible();
           expect(await page.evaluate(() => document.documentElement.style.getPropertyValue("--savebar-reserve"))).toBe("");
           await page.locator("main").focus();
