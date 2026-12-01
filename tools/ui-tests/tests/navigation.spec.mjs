@@ -286,6 +286,17 @@ test("phone: a tap on the backdrop closes More and returns focus; taps inside th
     await page.setViewportSize(landscape);
     await expect(turns).toHaveValue(edited);
     await page.setViewportSize(portrait);
+    // The skip link with the sheet open (#287): the sheet closes and focus lands on the page, not back on More; the
+    // section and its unsaved edit stay.
+    await turns.fill(edited);
+    await more.tap();
+    await expect(sheet).toBeVisible();
+    await page.getByRole("link", { name: "Skip to content" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(more).toHaveAttribute("aria-expanded", "false");
+    await expect(page.locator("main")).toBeFocused();
+    await expect(page).toHaveURL(/#\/settings$/);
+    await expect(turns).toHaveValue(edited);
     await saveBar.getByRole("button", { name: "Discard" }).click();
     await expect(turns).toHaveValue(original);
     await expect(saveBar).toBeHidden();
