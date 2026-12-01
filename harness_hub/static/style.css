@@ -860,7 +860,8 @@ details summary { min-height: var(--tap); display: flex; align-items: center; cu
   color: var(--muted);
   font-size: .78rem;
   font-weight: 600;
-  white-space: nowrap;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 .revision-chip::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
 .revision-chip.ok::before { background: var(--ok); }
