@@ -883,7 +883,7 @@ details summary { min-height: var(--tap); display: flex; align-items: center; cu
   background: var(--panel);
   color: var(--text);
   font: inherit;
-  /* At least 16px, so iOS Safari does not zoom the page when the field takes focus (#286). */
+  /* At least 16px, so iOS Safari does not zoom the page when the field takes focus (issue 286). */
   font-size: max(16px, .95rem);
 }
 .settings-filter::placeholder { color: var(--muted); }
@@ -1447,7 +1447,7 @@ details summary { min-height: var(--tap); display: flex; align-items: center; cu
 .spend-table tbody tr:last-child > * { border-bottom: 0; }
 .spend-table thead th { color: var(--muted); font-weight: 600; white-space: nowrap; }
 /* From 700px the header labels wrap between words, so the seven-column Backends table fits the content column at
-   desktop widths instead of clipping its last column behind a sideways scroll (#282). Phones keep one-line headers. */
+   desktop widths instead of clipping its last column behind a sideways scroll (issue 282). Phones keep one-line headers. */
 @media (min-width: 700px) {
   .spend-table thead th, .spend-table thead th.num { white-space: normal; }
 }
