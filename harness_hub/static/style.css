@@ -1210,7 +1210,7 @@ details summary { min-height: var(--tap); display: flex; align-items: center; cu
 @media (min-width: 1200px) {
   .admin-accounts-layout.has-detail { grid-template-columns: minmax(0, 1fr) 400px; }
   /* Beside the detail the list has 520-590px: Sessions and Disk move under the name, so each row's Open button stays
-     inside the table (#281). A login breaks anywhere rather than widen the table. */
+     inside the table. A login breaks anywhere rather than widen the table. */
   .admin-accounts-layout.has-detail .admin-table :is(th, td):is(:nth-child(3), :nth-child(4)) { display: none; }
   .admin-accounts-layout.has-detail .admin-table .member-meta { display: block; }
   .admin-accounts-layout.has-detail .admin-table :is(.member-title, .member-sub) { overflow-wrap: anywhere; }
