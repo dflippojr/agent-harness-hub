@@ -166,6 +166,59 @@ test("phone: pages fit the device width and the bottom bar navigates", async ({ 
   expect(errors).toEqual([]);
 });
 
+// Where Tab put focus, against the fixed bottom bar and the Settings save bar (WCAG 2.2 SC 2.4.11, #283). A control in
+// one of those bars is the bar itself, not something under it.
+async function focusAboveBars(page) {
+  return page.evaluate(() => {
+    const el = document.activeElement;
+    const dock = document.querySelector(".settings-dock");
+    const label = el.getAttribute("aria-label") || el.labels?.[0]?.textContent || el.textContent || "";
+    const name = `${el.tagName.toLowerCase()} ${label.trim().replace(/\s+/g, " ").slice(0, 40)}`;
+    if (el === document.body || el.matches("main") || el.closest("#tabbar, #nav, .settings-dock")) return { name, inBar: true };
+    const box = el.getBoundingClientRect();
+    const bar = document.getElementById("tabbar").getBoundingClientRect().top;
+    const save = dock && !dock.hidden ? dock.getBoundingClientRect().top : Infinity;
+    return { name, inBar: false, bottom: Math.round(box.bottom), limit: Math.round(Math.min(bar, save)) };
+  });
+}
+
+test("phone: keyboard focus stays above the bottom bar and the Settings save bar, upright and sideways",
+  async ({ signedIn: page, errors }, testInfo) => {
+    test.skip(!["phone-dark", "pixel-dark"].includes(testInfo.project.name), "one WebKit and one Chromium phone");
+    const portrait = page.viewportSize();
+    const sizes = testInfo.project.name === "phone-dark" ? [portrait, { width: portrait.height, height: portrait.width }]
+      : [portrait];
+    const { turns, saveBar } = settingsControls(page);
+    const hidden = [];
+    for (const size of sizes) {
+      await page.setViewportSize(size);
+      for (const id of ["settings", "apps"]) {
+        await openSection(page, id);
+        let original = null;
+        if (id === "settings") {
+          // An unsaved edit shows the save bar, which sticks above the bottom bar; focus starts back at main.
+          original = await turns.inputValue();
+          await turns.fill(String(Number(original) + 1));
+          await expect(saveBar).toBeVisible();
+          await page.locator("main").focus();
+        }
+        for (let i = 0; i < 35; i++) {
+          await page.keyboard.press("Tab");
+          const stop = await focusAboveBars(page);
+          if (!stop.inBar && stop.bottom > stop.limit) {
+            hidden.push(`${id} ${size.width}x${size.height} ${stop.name}: bottom ${stop.bottom} > ${stop.limit}`);
+          }
+        }
+        if (original !== null) {
+          await saveBar.getByRole("button", { name: "Discard" }).click();
+          await expect(saveBar).toBeHidden();
+        }
+      }
+    }
+    expect(hidden).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
 test("phone: a tap on the backdrop closes More and returns focus; taps inside the sheet leave it open",
   async ({ signedIn: page, errors }, testInfo) => {
     test.skip(!["phone-dark", "pixel-dark"].includes(testInfo.project.name), "touch: one WebKit and one Chromium phone");

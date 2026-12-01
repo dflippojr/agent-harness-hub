@@ -225,6 +225,30 @@ test("keyboard only, light and dark: the skip link, the rail and a page's contro
   expect(errors).toEqual([]);
 });
 
+test("the skip link moves focus to the page and keeps the section, its URL and an unsaved Settings edit", async ({ signedIn: page, errors }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-light", "a keyboard journey: one desktop project");
+  await openSection(page, "settings");
+  const { turns, saveBar } = settingsControls(page);
+  const original = await turns.inputValue();
+  const edited = String(Number(original) + 4);
+  await turns.fill(edited);
+  await expect(saveBar).toContainText("1 unsaved change");
+  const skip = page.getByRole("link", { name: "Skip to content" });
+  await skip.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("main")).toBeFocused();
+  await expect(page).toHaveURL(/#\/settings$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Settings");
+  await expect(page).toHaveTitle("Settings · Hub");
+  await expect(turns).toHaveValue(edited);
+  // The next Tab is the page's first control, not the rail.
+  await page.keyboard.press("Tab");
+  expect(await page.evaluate(() => document.querySelector("main").contains(document.activeElement))).toBe(true);
+  await saveBar.getByRole("button", { name: "Discard" }).click();
+  await expect(turns).toHaveValue(original);
+  expect(errors).toEqual([]);
+});
+
 test("short screens, light and dark: every section fits, and the Settings save bar stays on screen with its buttons", async ({ signedIn: page, errors }, testInfo) => {
   desktopLight(testInfo);
   for (const colorScheme of ["light", "dark"]) {
