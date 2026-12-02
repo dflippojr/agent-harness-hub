@@ -1,8 +1,8 @@
 // Layout over the real daemon's rows: 44 px targets and no sideways scroll on the pages with the densest cards, at a
 // phone and a desktop width. One Chromium desktop project resizes; navigation.spec.mjs sweeps every section's overflow
 // on every device. The second UI testing pass (#280) added keyboard-only use, short screens, 200% zoom and a very
-// wide screen. Defects that pass filed are not asserted here: focus hidden under the phone bars (#283), the Spend table
-// that scrolls inside its card (#282) and the skip link (#287).
+// wide screen. Defects that pass filed are asserted with their fixes: the skip link (#287) here, focus kept above the
+// phone bars (#283) in navigation.spec.mjs and the Spend tables (#282) in overview-spend.spec.mjs.
 import {
   SECTIONS, appClaims, armSlot, expect, expectNoHorizontalOverflow, hubApi, openSection, pkce, settingsControls, test, unique,
 } from "./fixtures.mjs";
@@ -184,7 +184,7 @@ test("keyboard only, light and dark: the skip link, the rail and a page's contro
     expect(await focused(page)).toMatchObject({ tag: "button", name: "Refresh", indicated: true });
 
     // From the top of the document: the skip link shows when focused, then Tab walks the brand and the rail in order.
-    // Activating the skip link is not exercised: it opens Overview (#287).
+    // Activating it is the next test's (#287).
     const skip = page.getByRole("link", { name: "Skip to content" });
     await skip.focus();
     await expect(skip).toBeInViewport();
@@ -222,6 +222,30 @@ test("keyboard only, light and dark: the skip link, the rail and a page's contro
     await expect(turns).toHaveValue(original);
     await expect(saveBar).toBeHidden();
   }
+  expect(errors).toEqual([]);
+});
+
+test("the skip link moves focus to the page and keeps the section, its URL and an unsaved Settings edit", async ({ signedIn: page, errors }, testInfo) => {
+  desktopLight(testInfo);
+  await openSection(page, "settings");
+  const { turns, saveBar } = settingsControls(page);
+  const original = await turns.inputValue();
+  const edited = String(Number(original) + 4);
+  await turns.fill(edited);
+  await expect(saveBar).toContainText("1 unsaved change");
+  const skip = page.getByRole("link", { name: "Skip to content" });
+  await skip.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("main")).toBeFocused();
+  await expect(page).toHaveURL(/#\/settings$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Settings");
+  await expect(page).toHaveTitle("Settings · Hub");
+  await expect(turns).toHaveValue(edited);
+  // The next Tab is the page's first control, not the rail.
+  await page.keyboard.press("Tab");
+  expect(await page.evaluate(() => document.querySelector("main").contains(document.activeElement))).toBe(true);
+  await saveBar.getByRole("button", { name: "Discard" }).click();
+  await expect(turns).toHaveValue(original);
   expect(errors).toEqual([]);
 });
 

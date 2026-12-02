@@ -34,7 +34,8 @@ export const settle = () => new Promise(setImmediate);
 
 // elementClass replaces Element for a test that needs more of the DOM (request-page.test.mjs).
 export function mount(t, render, fetcher, elementClass = Element) {
-  const names = ["document", "Node", "sessionStorage", "fetch", "setTimeout", "clearTimeout", "setInterval", "clearInterval"];
+  const names = ["document", "Node", "sessionStorage", "fetch", "setTimeout", "clearTimeout", "setInterval", "clearInterval",
+    "ResizeObserver"];
   const originals = names.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
   // Tear the page down while the fakes are still installed, then restore the globals.
   let stop = () => {};
@@ -52,6 +53,7 @@ export function mount(t, render, fetcher, elementClass = Element) {
   let next = 0, clock = 0;
   const document = {
     visibilityState: "visible",
+    documentElement: { style: { setProperty() {}, removeProperty() {} } },
     createElement: (tag) => new elementClass(tag),
     createElementNS: (namespace, tag) => new elementClass(tag),
     createTextNode: (text) => Object.assign(new elementClass("text"), { text }),
@@ -69,6 +71,8 @@ export function mount(t, render, fetcher, elementClass = Element) {
     clearTimeout: (id) => timers.delete(id),
     setInterval: (callback, delay) => { const id = ++next; intervals.set(id, { callback, delay }); return id; },
     clearInterval: (id) => intervals.delete(id),
+    // Settings measures its save bar (pages/settings.mjs); the fake has no layout, so nothing is ever resized.
+    ResizeObserver: class { observe() {} disconnect() {} },
   });
   const main = new elementClass("main");
   stop = render(main);

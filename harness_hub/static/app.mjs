@@ -202,6 +202,16 @@ async function boot() {
     location.reload();
   });
   window.addEventListener("hub:signed-out", () => location.reload());
+  // The skip link's #main would reach the hash router, which knows no such section and opens Overview, dropping the
+  // page and its unsaved edits: move focus to the page instead and leave the URL alone. An open More sheet closes
+  // first, and the click stops here, so the backdrop handler below does not send focus back to More.
+  document.querySelector("a.skip").addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setMenu(false);
+    main.focus({ preventScroll: true });
+    main.scrollIntoView({ block: "start" });
+  });
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || !sheetOpen()) return;
     setMenu(false);
