@@ -21,7 +21,7 @@ import pytest
 from . import openapi
 from .endpoints import ENDPOINTS, Endpoint
 from .openapi import DOCUMENT, UNCOMPARED, check, load
-from .shapes import INT, STR, ListOf, MapOf, Obj
+from .shapes import ANY, INT, STR, ListOf, MapOf, Obj
 from .targets import daemon_source
 
 
@@ -255,8 +255,9 @@ def test_oneof_branches_like_anyof():
 
 
 # Only the schema forms the walk models are compared (owner decision on #271, option A) ----------------------------
-# The allowlist: a $ref alone, anyOf or oneOf alone, an object (type, properties, additionalProperties, required), an
-# array (type, items), a scalar, or an untyped schema, each with annotations and value-only constraints beside it.
+# The allowlist: a $ref alone, anyOf or oneOf alone, an object (type, properties, additionalProperties, required,
+# maxProperties), an array (type, items), a scalar, or an untyped schema, each with annotations and value-only
+# constraints beside it.
 # Any other form the walk reaches fails, wherever it sits; test_the_daemon_document_uses_only_modeled_forms pins the
 # daemon's document at none.
 CLOSED_ROW = {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}},
@@ -391,6 +392,88 @@ def test_the_scan_counts_boolean_schemas_and_every_non_schema():
     assert openapi.boolean_schemas(BOOLS) == 12
     assert openapi.unmodeled_forms(BOOLS) == {"a string where a schema belongs": 1}
     assert openapi.boolean_schemas(DOC) == 0
+
+
+# maxProperties (#297) -----------------------------------------------------------------------------------------------
+# An object may hold at most that many fields. A contract field the limit leaves no room for beside the fields that are
+# always there (the contract's required ones and the document's) can never be sent, so it is missing.
+A_B = {"a": {"type": "integer"}, "b": {"type": "string"}}
+
+
+def _limited(limit, **schema):
+    return {"type": "object", "maxProperties": limit, **schema}
+
+
+def _full(limit, *places):
+    return [f"200 {place}: no room under maxProperties {limit}" for place in places]
+
+
+@pytest.mark.parametrize("schema,shape,missing,unchecked", [
+    (_limited(2, properties=A_B), Obj({"a": INT, "b": STR}), [], []),
+    (_limited(1, properties=A_B), Obj({"a": INT, "b": STR}), _full(1, "$.a", "$.b"), []),
+    (_limited(1, properties=A_B), Obj({"a": INT}, optional={"b": STR}), _full(1, "$.b"), []),
+    (_limited(1, properties=A_B), Obj(optional={"a": INT, "b": STR}), [], []),
+    (_limited(0, properties=A_B), Obj(optional={"a": INT, "b": STR}), _full(0, "$.a", "$.b"), []),
+    (_limited(2, properties=A_B, required=["x", "a"]), Obj({"a": INT}, optional={"b": STR}), _full(2, "$.b"), []),
+    (_limited(2, properties=A_B), Obj({"a": INT, "c": STR}), ["200 $.c"], []),
+    (_limited(1, additionalProperties=True), Obj({"a": INT, "b": STR}), _full(1, "$.a", "$.b"), []),
+    (_limited(1, additionalProperties=True), Obj({"a": INT}, optional={"b": STR}), _full(1, "$.b"),
+     ["200 $: the document leaves it open (a)"]),
+    (_limited(2, additionalProperties=True), Obj({"a": INT, "b": STR}), [],
+     ["200 $: the document leaves it open (a, b)"]),
+    ({"maxProperties": 0}, Obj({"a": INT}), _full(0, "$.a"), []),
+    (_limited(1, additionalProperties={"type": "string"}), Obj({"a": STR, "b": STR}), _full(1, "$.a", "$.b"), []),
+    (_limited(1, additionalProperties=ROW_REF), MapOf(ROW), [], []),
+    (_limited(0, additionalProperties=ROW_REF), MapOf(ROW), _full(0, "$.*"), []),
+    (_limited(0, additionalProperties=True), MapOf(ROW), _full(0, "$.*"), []),
+    (_limited(1000, additionalProperties=True), MapOf(ANY), [], []),
+    (_limited(0, additionalProperties=True), MapOf(ANY), _full(0, "$.*"), []),
+    ({"type": "object", "properties": {"m": _limited(0)}}, Obj({"m": MapOf(ANY)}), _full(0, "$.m.*"), []),
+    ({"type": "array", "items": _limited(1, properties=A_B)}, ListOf(Obj({"a": INT, "b": STR})),
+     _full(1, "$[].a", "$[].b"), []),
+    ({"anyOf": [_limited(0), {"type": "null"}]}, MapOf(ANY) | None, _full(0, "$.*"), []),
+    ({"anyOf": [_limited(0), _limited(5)]}, MapOf(ANY), [], []),
+    ({"anyOf": [_limited(1, properties=A_B), {"type": "object", "properties": A_B}]}, Obj({"a": INT, "b": STR}),
+     [], []),
+], ids=["all-fit", "required-do-not-fit", "optional-does-not-fit", "optionals-fit-one-at-a-time", "none-allowed",
+        "the-documents-required-count", "an-unlisted-field-is-plainly-missing", "open-and-too-small",
+        "open-and-partly-too-small", "open-and-large-enough", "untyped", "map-valued-and-too-small", "map-fits",
+        "map-of-rows-none-allowed", "open-map-none-allowed", "map-of-anything-fits", "map-of-anything-none-allowed",
+        "in-a-property", "in-list-items", "in-an-anyOf-branch", "another-branch-has-room",
+        "another-branch-has-no-limit"])
+def test_max_properties_leaves_room_for_the_contracts_fields(schema, shape, missing, unchecked):
+    doc = {"paths": {"/limited": _reply(schema)}, "components": DOC["components"]}
+    assert openapi.unmodeled_forms(doc) == {}
+    result = check(doc, "GET /limited", Endpoint(None, {200: shape}))
+    assert (result.missing, result.unchecked) == (missing, unchecked)
+
+
+@pytest.mark.parametrize("schema,form", [
+    (_limited(-1), "maxProperties in an object schema"),
+    (_limited("5"), "maxProperties in an object schema"),
+    (_limited(True), "maxProperties in an object schema"),
+    (_limited(None), "maxProperties in an object schema"),
+    ({"type": "array", "maxProperties": 1}, "maxProperties in an array schema"),
+], ids=["negative", "string", "boolean", "null", "on-an-array"])
+def test_a_max_properties_that_is_no_limit_is_unmodeled(schema, form):
+    doc = {"paths": {"/limited": _reply(schema)}, "components": DOC["components"]}
+    assert openapi.unmodeled_forms(doc) == {form: 1}
+    assert check(doc, "GET /limited", Endpoint(None, {200: ROW})).missing == [f"200 $: {form} {UNCOMPARED}"]
+
+
+@pytest.mark.e2e
+def test_a_limit_too_small_for_the_contract_fails_in_the_daemon_document(document):
+    """The deliberate miss for maxProperties, where the daemon uses it: the settings a save changes (AdminPatch)."""
+    key = "PATCH /api/admin/v1/config"
+    doc = copy.deepcopy(document)
+    patch = doc["components"]["schemas"]["AdminPatch"]
+    patch["properties"]["changes"]["maxProperties"] = 0
+    assert check(doc, key, ENDPOINTS[key]).missing == ["request $.changes.*: no room under maxProperties 0"]
+    patch["properties"]["changes"]["maxProperties"] = 1
+    assert check(doc, key, ENDPOINTS[key]).missing == []
+    patch["maxProperties"] = 1  # the contract sends `revision` and `changes` together
+    assert check(doc, key, ENDPOINTS[key]).missing == [
+        f"request $.{name}: no room under maxProperties 1" for name in ("changes", "revision")]
 
 
 # Each contract success status classified on its own (review round 4, F2) --------------------------------------------
