@@ -1,4 +1,4 @@
-# Daemon requirements at d4112c8df8814e6c0f76580d483f511ed92e7977 (CI fixture only).
+# Daemon requirements at f4630d826343bb7bbb0fb700cad742cfef4b6d4c (CI fixture only).
 httpx>=0.28.1
 pyyaml>=6.0.4
 fastapi>=0.165.0
@@ -12,4 +12,5 @@ psutil>=7.2.2
 pillow>=13.0.0
 python-multipart>=0.0.33
 PyJWT[crypto]>=2.15.1
+regex>=2026.12.2
 cryptography>=50.0.2
