@@ -77,7 +77,9 @@ document has only FastAPI's 422 there.
 The walk compares only the schema forms it models (`FORMS` in `openapi.py`): a lone `$ref`, a lone `anyOf` or `oneOf`
 (it branches on either), an object, an array, a scalar or an untyped schema, each with annotations and value-only
 constraints beside it, or a boolean schema (`true` is open; `false` admits no value, so every contract name beneath it
-fails). Any other form anywhere it reaches (`allOf`, a union beside structural keywords, a type list, an
+fails). An object's `maxProperties` is compared too: a contract field fails when the limit has no room for it beside
+the fields that are always there (the contract's required ones and the document's), and so does a map that may hold no
+key. Any other form anywhere it reaches (`allOf`, a union beside structural keywords, a type list, an
 unknown keyword) fails the endpoint, so the check never guesses. The daemon's document uses no other form, and e2e
 cases pin that, its boolean schemas (none) and its bodyless success replies (eighteen `204`s); when it gains one, teach `openapi.py` to compare it. Unit cases in the same file pin the walk on
 synthetic documents, and one `[daemon]` case takes fields out of the real document to show each kind of miss fails.
