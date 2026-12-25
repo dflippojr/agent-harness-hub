@@ -101,7 +101,8 @@ def daemon(tmp_path_factory):
         f"listen:\n  port: {port}\ndata_dir: {data.as_posix()}\nrepos_dir: {repos.as_posix()}\n"
         "notify:\n  enabled: false\nallowed_logins: [owner@example.test]\n", encoding="utf-8")
     (config / "profile.yaml").write_text("profile: service\nmodules:\n  hub: true\n", encoding="utf-8")
-    # The copied harness.yaml has hosted CLI backends, and the daemon checks their sign-in with `docker run <image>`.
+    # The copied harness.yaml has hosted CLI backends, and the daemon checks their sign-in with `docker run <image>`
+    # (since agent-harness#1153 only once `docker version` and the backend's network pass its isolation check).
     # A runner has no such image, so each check would pull from a registry while a Settings read waits (#138). With
     # no engine they fail at once, as they would after a refused pull, and the daemon answers the same.
     no_engine = ("npipe:////./pipe/agent-harness-hub-e2e-no-docker" if os.name == "nt"
@@ -760,5 +761,7 @@ def test_the_first_docker_start_is_not_inside_a_request(daemon):
         return  # docker.exe is in System32, ahead of any PATH, so only POSIX can also record its calls
     calls = daemon["docker_calls"].read_text(encoding="utf-8").splitlines()
     assert calls[0] == "ps -a"  # the fixture's, before the daemon ran
-    # The reason it has to come first: this read does start docker, once per hosted backend.
-    assert any(call.startswith("run ") for call in calls[1:]), calls
+    # The reason it has to come first: this read does start docker, once per hosted backend. Its first call was the
+    # sign-in probe's `docker run`; since agent-harness#1153 it is the engine version, and with no engine to answer the
+    # daemon rightly starts no container (#297). Only that probe makes either call here.
+    assert any(call.startswith("run ") or call == "version --format {{.Server.Version}}" for call in calls[1:]), calls
