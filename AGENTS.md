@@ -14,7 +14,7 @@ change touches locally before you push, from the repository root, with Python 3.
 
 ```
 git clone https://github.com/dflippojr/agent-harness ../agent-harness
-git -C ../agent-harness checkout 3d3b806a4445254423af52d753171bc497ca1be9
+git -C ../agent-harness checkout f4630d826343bb7bbb0fb700cad742cfef4b6d4c
 ```
 
 Name it with `HUB_E2E_DAEMON_SRC` (e2e) and `HUB_UI_DAEMON_SRC` (ui and verify). The pin is the `ref:` in ci.yml's
