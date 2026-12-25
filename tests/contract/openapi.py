@@ -3,8 +3,8 @@
 agent-harness publishes `tools/openapi/openapi.json`: every route it serves, most of them with a documented model.
 `check()` walks one contract endpoint (endpoints.py) beside its operation in that document and names every field the
 contract lists that the document does not: a request field, a query field, or a field of a success reply, at any
-depth. Only names are compared. Types, nullability and required-ness stay with the `[daemon]` cases, which hold the
-contract to the real daemon's answers.
+depth. Only names are compared, and whether an object's `maxProperties` leaves room for them (#297). Types,
+nullability and required-ness stay with the `[daemon]` cases, which hold the contract to the real daemon's answers.
 
 Two things are not failures but *unchecked*, and `check()` lists them apart:
 
@@ -29,6 +29,7 @@ from .shapes import Enum, ListOf, MapOf, Obj, Shape, Union, _Scalar
 
 DOCUMENT = Path("tools") / "openapi" / "openapi.json"
 METHODS = ("get", "put", "post", "delete", "patch")
+NO_ROOM = "no room under maxProperties"
 UNCOMPARED = "is not compared; extend tests/contract/openapi.py"
 
 # The schema forms the walk models (owner decision on #271, option A). Annotations and value-only constraints may sit
@@ -38,7 +39,7 @@ ANNOTATIONS = frozenset({
     "const", "enum", "pattern", "minLength", "maxLength", "minimum", "maximum", "exclusiveMinimum",
     "exclusiveMaximum", "multipleOf", "minItems", "maxItems", "uniqueItems", "contentMediaType", "contentEncoding"})
 FORMS = {
-    "object": frozenset({"type", "properties", "additionalProperties", "required"}),
+    "object": frozenset({"type", "properties", "additionalProperties", "required", "maxProperties"}),
     "array": frozenset({"type", "items"}),
     **dict.fromkeys(("string", "integer", "number", "boolean", "null"), frozenset({"type"})),
 }
@@ -127,14 +128,20 @@ def _names(shape: Shape | None) -> set[str]:
 
 def _names_fields(shape: Shape | None) -> bool:
     """Whether the shape lists any field name at any depth: only then can the document be missing one."""
+    return _reads(shape, maps=False)
+
+
+def _reads(shape: Shape | None, *, maps: bool = True) -> bool:
+    """Whether the walk has anything to compare in the shape: a field name at any depth, or (`maps`) a map, which needs
+    room for a key whatever its values are."""
     if isinstance(shape, Obj):
         return bool(shape.fields())
     if isinstance(shape, Union):
-        return any(_names_fields(o) for o in shape.options)
+        return any(_reads(o, maps=maps) for o in shape.options)
     if isinstance(shape, ListOf):
-        return _names_fields(shape.item)
+        return _reads(shape.item, maps=maps)
     if isinstance(shape, MapOf):
-        return _names_fields(shape.value)
+        return maps or _reads(shape.value, maps=maps)
     return False
 
 
@@ -175,7 +182,7 @@ class _Walker:
         return [schema]
 
     def compare(self, shape: Shape | None, schema: Any, where: str) -> None:
-        if shape is None or isinstance(shape, _Scalar | Enum) or not _names_fields(shape):
+        if shape is None or isinstance(shape, _Scalar | Enum) or not _reads(shape):
             return
         if isinstance(shape, Union):
             for option in shape.options:
@@ -195,6 +202,14 @@ class _Walker:
             items = [alt["items"] for alt in alts if alt.get("type") == "array" and "items" in alt]
             self._branch(shape.item, items, alts, "array", f"{where}[]")
         elif isinstance(shape, MapOf):
+            maps = [alt for alt in alts if alt.get("type") in ("object", None)]
+            if maps and all(_limit(alt) == 0 for alt in maps):
+                if not self.dropped:
+                    self.result.missing.append(f"{where}.*: {NO_ROOM} 0")
+                return
+            if not _names_fields(shape):
+                return
+            alts = [alt for alt in alts if _limit(alt) != 0]
             # a closed object with no properties is a map that admits no value
             values = [_map_value(alt) or False for alt in alts
                       if _map_value(alt) or (_closed(alt) and not alt.get("properties"))]
@@ -211,21 +226,33 @@ class _Walker:
         self._best([lambda r, s=s: _Walker(self.schemas, r).compare(inner, s, where) for s in schemas])
 
     def _obj(self, shape: Obj, alts: list[dict[str, Any]], where: str) -> None:
+        def no_room(alt: dict[str, Any], names: set[str]) -> list[str]:
+            return [f"{where}.{name}: {NO_ROOM} {_limit(alt)}" for name in sorted(names)]
+
+        def left_open(alt: dict[str, Any]):
+            crowded = _crowded(alt, shape)
+
+            def run(result: Result) -> None:
+                result.missing += no_room(alt, crowded)
+                if names := ", ".join(sorted(shape.fields() - crowded)):
+                    result.unchecked.append(f"{where}: the document leaves it open ({names})")
+            return run
+
         objects = [alt for alt in alts if alt.get("properties") or _map_value(alt) or _closed(alt)]
         if not objects:
-            if any(_open(alt, "object") for alt in alts):
-                names = ", ".join(sorted(shape.fields()))
-                self.result.unchecked.append(f"{where}: the document leaves it open ({names})")
+            if opened := [alt for alt in alts if _open(alt, "object")]:
+                self._best([left_open(alt) for alt in opened])
             elif not self.dropped:
                 self.result.missing.append(f"{where}: not an object in the document")
             return
 
         def against(alt: dict[str, Any]):
-            props, rest = alt.get("properties", {}), _map_value(alt)
+            props, rest, crowded = alt.get("properties", {}), _map_value(alt), _crowded(alt, shape)
 
             def run(result: Result) -> None:
                 walker = _Walker(self.schemas, result)
-                for name in sorted(shape.fields()):
+                result.missing += no_room(alt, crowded)
+                for name in sorted(shape.fields() - crowded):
                     schema = props.get(name, rest)
                     if schema is None or walker.never(schema):
                         result.missing.append(f"{where}.{name}")
@@ -282,6 +309,9 @@ def unmodeled(schema: Any) -> str | None:
     if kind == "object" and "additionalProperties" in keys and not isinstance(schema["additionalProperties"],
                                                                                 bool | dict):
         extra.add("additionalProperties")
+    if kind == "object" and "maxProperties" in keys and (type(schema["maxProperties"]) is not int
+                                                         or schema["maxProperties"] < 0):
+        extra.add("maxProperties")
     if not extra:
         return None
     name = kind or "untyped"
@@ -355,6 +385,22 @@ def _map_value(schema: dict[str, Any]) -> dict[str, Any] | None:
     """The schema of every value of an object whose keys are data, if the document gives one."""
     value = schema.get("additionalProperties")
     return value if isinstance(value, dict) and value else None
+
+
+def _limit(schema: dict[str, Any]) -> int | None:
+    """The most fields an object may hold, if the document sets a limit."""
+    return schema.get("maxProperties")
+
+
+def _crowded(schema: dict[str, Any], shape: Obj) -> set[str]:
+    """The contract's fields that an object's `maxProperties` leaves no room for. Every required field, the contract's
+    or the document's, is always there, so a field fits only if the limit holds it and all of those. Optional fields
+    are each judged alone: the contract never says that two of them come together."""
+    limit = _limit(schema)
+    if limit is None:
+        return set()
+    always = {*shape.required, *schema.get("required", ())}
+    return {name for name in shape.fields() if len(always | {name}) > limit}
 
 
 def _closed(schema: dict[str, Any]) -> bool:
