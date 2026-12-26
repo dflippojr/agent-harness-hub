@@ -392,7 +392,8 @@ To check a change end to end (launch, doctor, drive, evidence, cleanup), agents 
 [verify skill](.claude/skills/verify/SKILL.md): `python .claude/skills/verify/scripts/verify.py run`.
 
 Dependency versions and artifact hashes are reviewed in `requirements*.lock`; CI also pins the daemon fixture,
-Actions commits, and the Docker base digest. Update locks deliberately with uv:
+Actions commits, and the Docker base digest. Dependabot updates npm and
+Actions only; it can't regenerate these locks. Update them deliberately with uv:
 
 ```bash
 uv pip compile requirements-build.in --universal --python-version 3.12 --generate-hashes -o requirements-build.lock
