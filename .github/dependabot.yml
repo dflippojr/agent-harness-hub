@@ -1,0 +1,28 @@
+# Weekly version updates, one group of minor and patch bumps per ecosystem; majors come one per pull request.
+# No pip entry: Dependabot can't regenerate requirements*.lock, so it would move pyproject.toml's pins and leave the locks
+# behind. Update those with uv (README, "Dependency versions").
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /tools/ui-tests
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    assignees:
+      - dflippojr
+    groups:
+      npm-minor-and-patch:
+        applies-to: version-updates
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    assignees:
+      - dflippojr
+    groups:
+      actions-minor-and-patch:
+        applies-to: version-updates
+        update-types: [minor, patch]
